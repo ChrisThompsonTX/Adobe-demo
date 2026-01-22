@@ -3,7 +3,7 @@
  * @module interfaces/IRedactionService
  */
 
-import type { RedactionOptions } from '../types/RedactionTypes';
+import type { RedactionOptions, SmartRedactionOptions, RedactionResult } from '../types/RedactionTypes';
 
 /**
  * Interface for document redaction service implementations.
@@ -35,6 +35,30 @@ export interface IRedactionService {
    * ```
    */
   redact(documentBuffer: Buffer, options: RedactionOptions): Promise<Buffer>;
+
+  /**
+   * Automatically detects and redacts sensitive patterns in a document.
+   * 
+   * This method scans the document for sensitive data patterns (SSNs, credit cards,
+   * emails, etc.) and automatically redacts them without requiring manual coordinate
+   * specification.
+   * 
+   * @param documentBuffer - The document content as a Buffer
+   * @param options - Smart redaction options including types to detect
+   * @returns Promise resolving to redaction result with detected patterns
+   * @throws {Error} If redaction fails due to invalid input or processing error
+   * 
+   * @example
+   * ```typescript
+   * const result = await redactionService.smartRedact(documentBuffer, {
+   *   typesToRedact: ['ssn', 'creditCard', 'email'],
+   *   confidenceThreshold: 0.8,
+   *   fillColor: '#000000'
+   * });
+   * console.log(`Redacted ${result.patternsRedacted} patterns`);
+   * ```
+   */
+  smartRedact(documentBuffer: Buffer, options: SmartRedactionOptions): Promise<RedactionResult>;
 
   /**
    * Validates that a document buffer is supported by this service.

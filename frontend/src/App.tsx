@@ -3,13 +3,13 @@
  * @module App
  */
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import { DocumentUpload } from './components/DocumentUpload';
 import { DocumentViewer } from './components/DocumentViewer';
-import { RedactionOverlay } from './components/RedactionOverlay';
 import { RedactionControls } from './components/RedactionControls';
 import { BeforeAfterToggle } from './components/BeforeAfterToggle';
 import { useRedaction } from './hooks/useRedaction';
+import { mapPatternsToPositions } from './utils/positionMapper';
 import type { SensitiveDataType, DetectedPattern } from './types';
 
 /**
@@ -23,6 +23,8 @@ function App() {
   const [viewMode, setViewMode] = useState<'original' | 'redacted'>('original');
   const [hoveredPattern, setHoveredPattern] = useState<DetectedPattern | null>(null);
   const [confidenceThreshold, setConfidenceThreshold] = useState(0.7);
+  const [mappedPatterns, setMappedPatterns] = useState<DetectedPattern[]>([]);
+  const [isMappingPositions, setIsMappingPositions] = useState(false);
 
   const {
     analysisResult,
@@ -34,6 +36,45 @@ function App() {
     redactDocument,
     clearResults,
   } = useRedaction();
+
+  // Map patterns to actual PDF positions when analysis completes
+  useEffect(() => {
+    if (analysisResult && selectedFile && analysisResult.patterns.length > 0) {
+      setIsMappingPositions(true);
+      mapPatternsToPositions(selectedFile, analysisResult.patterns)
+        .then(mapped => {
+          setMappedPatterns(mapped);
+          setIsMappingPositions(false);
+        })
+        .catch(err => {
+          console.error('Error mapping positions:', err);
+          // Fallback to original patterns
+          setMappedPatterns([...analysisResult.patterns]);
+          setIsMappingPositions(false);
+        });
+    } else if (analysisResult && analysisResult.patterns.length === 0) {
+      setMappedPatterns([]);
+    }
+  }, [analysisResult, selectedFile]);
+
+  // Map patterns for redaction result too
+  useEffect(() => {
+    if (redactionResult && selectedFile && redactionResult.patterns.length > 0) {
+      setIsMappingPositions(true);
+      mapPatternsToPositions(selectedFile, redactionResult.patterns)
+        .then(mapped => {
+          setMappedPatterns(mapped);
+          setIsMappingPositions(false);
+        })
+        .catch(err => {
+          console.error('Error mapping positions:', err);
+          setMappedPatterns([...redactionResult.patterns]);
+          setIsMappingPositions(false);
+        });
+    } else if (redactionResult && redactionResult.patterns.length === 0) {
+      setMappedPatterns([]);
+    }
+  }, [redactionResult, selectedFile]);
 
   const handleFileSelect = useCallback((file: File) => {
     setSelectedFile(file);
@@ -71,6 +112,10 @@ function App() {
   }, [redactionResult, selectedFile]);
 
   const currentPatterns = useMemo(() => {
+    // Use mapped patterns if available, otherwise fall back to original patterns
+    if (mappedPatterns.length > 0) {
+      return mappedPatterns;
+    }
     if (viewMode === 'redacted' && redactionResult) {
       return redactionResult.patterns;
     }
@@ -78,7 +123,7 @@ function App() {
       return analysisResult.patterns;
     }
     return [];
-  }, [viewMode, redactionResult, analysisResult]);
+  }, [viewMode, redactionResult, analysisResult, mappedPatterns]);
 
   const currentFile = useMemo(() => {
     if (viewMode === 'redacted' && redactionResult?.redactedPdfBase64) {
@@ -225,21 +270,13 @@ function App() {
                 </div>
 
                 {/* Document Viewer */}
-                <div className="relative" style={{ height: '800px' }}>
+                <div className="relative" style={{ height: '800px' }} id="viewer-container">
                   <DocumentViewer
                     file={currentFile}
                     patterns={currentPatterns}
                     onPatternHover={setHoveredPattern}
                     scale={1.0}
                   />
-                  {currentPatterns.length > 0 && (
-                    <RedactionOverlay
-                      patterns={currentPatterns}
-                      currentPage={1}
-                      scale={1.0}
-                      onPatternHover={setHoveredPattern}
-                    />
-                  )}
                 </div>
               </div>
             ) : (

@@ -13,6 +13,10 @@ interface RedactionOverlayProps {
   currentPage: number;
   /** Scale factor for PDF rendering */
   scale: number;
+  /** Canvas offset within container */
+  canvasOffset?: { x: number; y: number };
+  /** Canvas size */
+  canvasSize?: { width: number; height: number };
   /** Callback when a pattern is hovered */
   onPatternHover?: (pattern: DetectedPattern | null) => void;
 }
@@ -27,6 +31,8 @@ export function RedactionOverlay({
   patterns,
   currentPage,
   scale,
+  canvasOffset = { x: 0, y: 0 },
+  canvasSize = { width: 0, height: 0 },
   onPatternHover
 }: RedactionOverlayProps) {
   // Filter patterns for current page
@@ -41,13 +47,25 @@ export function RedactionOverlay({
   };
 
   return (
-    <div className="absolute inset-0 pointer-events-none">
+    <div 
+      className="absolute pointer-events-none"
+      style={{
+        left: `${canvasOffset.x}px`,
+        top: `${canvasOffset.y}px`,
+        width: canvasSize.width > 0 ? `${canvasSize.width}px` : '100%',
+        height: canvasSize.height > 0 ? `${canvasSize.height}px` : '100%',
+      }}
+    >
       {pagePatterns.map((pattern, index) => {
         const { x, y, width, height } = pattern.position;
         const scaledX = x * scale;
-        const scaledY = y * scale;
+        // PDF text coordinates are typically at the baseline, but we want the box to start above the text
+        // Subtract the text height to position the box at the top of the text instead of the baseline
+        const scaledY = (y - height) * scale;
         const scaledWidth = width * scale;
-        const scaledHeight = height * scale;
+        // Add a few pixels of padding at the bottom for better visual coverage
+        const bottomPadding = 3; // pixels
+        const scaledHeight = (height * scale) + bottomPadding;
         const color = PATTERN_COLORS[pattern.type];
 
         return (
